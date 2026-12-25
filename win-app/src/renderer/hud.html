@@ -39,9 +39,12 @@
       </div>
 
       <!-- Single Unified Purpose & Saved Profiles Selector -->
-      <label class="insp-section-label" for="purposeSelect">Nerede Kullanacaksın?</label>
+      <label class="insp-section-label" for="purposeSelect">Ne Yapılsın? (Hazır Paketler)</label>
       <select id="purposeSelect" class="dark-select"></select>
-      <div class="summary-chip" id="summaryChip">WEBP + JPG · Orijinal · 0 AI / 0 GPS</div>
+      <div class="summary-chip" id="summaryChip">
+        <div id="summaryMainLine">WEBP + JPG · Orijinal · 0 AI/GPS</div>
+        <div class="summary-meta-line" id="summaryMetaLine">Yerine: Gerçekçi Kamera (iPhone / Canon)</div>
+      </div>
 
       <!-- Primary 1-Click Actions -->
       <div class="primary-actions">
@@ -60,6 +63,24 @@
       </button>
 
       <div class="adv-drawer hidden" id="advDrawer">
+        <div class="insp-section-label"><span>Yerine Ne Yazılsın? (AI / GPS yerine)</span></div>
+        <div class="sr-seg" id="metaSeg" role="radiogroup" aria-label="Yerine Ne Yazılsın">
+          <button type="button" class="fmt-chip" data-meta="strip" role="radio">Boş Bırak</button>
+          <button type="button" class="fmt-chip" data-meta="camera" role="radio">Kamera</button>
+          <button type="button" class="fmt-chip" data-meta="brand" role="radio">Özel Marka</button>
+        </div>
+        <div class="brand-fields hidden" id="brandFieldsBox">
+          <input type="text" id="brandNameInput" placeholder="Marka / Stüdyo Adı" maxlength="60" />
+          <div class="adv-two-col">
+            <input type="text" id="brandDomainInput" placeholder="Site (ornek.com)" maxlength="60" />
+            <input type="text" id="brandCityInput" placeholder="Şehir" maxlength="40" />
+          </div>
+          <div class="adv-two-col">
+            <input type="text" id="brandEmailInput" placeholder="E-posta" maxlength="60" />
+            <input type="text" id="brandPhoneInput" placeholder="Telefon" maxlength="32" />
+          </div>
+        </div>
+
         <div class="insp-section-label">
           <span>Çıktı Formatları</span>
           <button type="button" class="tiny-link-btn" id="toggleAllFormatsBtn">Tümü / Sıfırla</button>

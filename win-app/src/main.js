@@ -85,44 +85,84 @@ function loadSettings() {
     extraFormats: [],
     fitMode: "keep",
     upscale: "off",
+    metaMode: "camera", // strip | camera | brand
+    brandInfo: {
+      name: "",
+      domain: "",
+      url: "",
+      email: "",
+      phone: "",
+      city: "",
+    },
     autoStart: false,
     outputRoot: defaultOutputRoot(),
     lastOutputDir: "",
     savedPresets: [
       {
-        id: "preset-tam-paket",
-        name: "★ Tam Paket (Web + Kamera + Sunum)",
+        id: "preset_all_suite",
+        name: "★ Hepsini Yap (Tam Paket)",
         usagePurpose: "all_suite",
         selectedStages: [...ALL_STAGES],
         extraFormats: [],
         fitMode: "keep",
+        metaMode: "camera",
       },
       {
-        id: "preset-web-seo",
-        name: "🌐 Web & CMS (WebP + AVIF)",
+        id: "preset_ai_webp",
+        name: "⚡ AI İzi Kaldır → WebP",
+        usagePurpose: "ai_webp",
+        selectedStages: ["split", "cms_webp", "audit_zip"],
+        extraFormats: [],
+        fitMode: "keep",
+        metaMode: "strip",
+      },
+      {
+        id: "preset_ai_camera_jpg",
+        name: "📸 AI İzi Kaldır → Kamera JPG",
+        usagePurpose: "ai_camera_jpg",
+        selectedStages: ["split", "camera_jpg", "audit_zip"],
+        extraFormats: [],
+        fitMode: "keep",
+        metaMode: "camera",
+      },
+      {
+        id: "preset_clean_only",
+        name: "🛡️ Sadece Temizle (Bilgi Yazma)",
+        usagePurpose: "clean_only",
+        selectedStages: ["combined_jpg"],
+        extraFormats: [],
+        fitMode: "keep",
+        metaMode: "strip",
+      },
+      {
+        id: "preset_web_cms",
+        name: "🌐 Web & SEO (WebP + AVIF)",
         usagePurpose: "web_cms",
         selectedStages: ["split", "cms_webp", "audit_zip"],
         extraFormats: ["avif"],
         fitMode: "keep",
+        metaMode: "strip",
       },
       {
-        id: "preset-instagram",
-        name: "📱 Instagram 4:5 (Kamera JPG + PNG)",
+        id: "preset_social_ads",
+        name: "📱 Sosyal Medya (4:5 JPG + PNG)",
         usagePurpose: "social_ads",
         selectedStages: ["split", "camera_jpg", "audit_zip"],
         extraFormats: ["png"],
         fitMode: "cover",
+        metaMode: "camera",
       },
       {
-        id: "preset-baski-arsiv",
+        id: "preset_print_archive",
         name: "🖨️ Baskı & Arşiv (PNG + TIFF + PDF)",
         usagePurpose: "print_archive",
         selectedStages: ["split", "audit_zip"],
         extraFormats: ["png", "tiff", "pdf"],
         fitMode: "keep",
+        metaMode: "strip",
       },
     ],
-    activePresetId: "preset-tam-paket",
+    activePresetId: "preset_all_suite",
     recentHistory: [],
   };
   try {
@@ -136,10 +176,13 @@ function loadSettings() {
           ? parsed.selectedStages
           : [...ALL_STAGES],
       extraFormats: Array.isArray(parsed.extraFormats) ? parsed.extraFormats : [],
-      savedPresets:
-        Array.isArray(parsed.savedPresets) && parsed.savedPresets.length > 0
-          ? parsed.savedPresets
-          : defaults.savedPresets,
+      savedPresets: (() => {
+        const legacyIds = new Set(["preset-tam-paket", "preset-web-seo", "preset-instagram", "preset-baski-arsiv"]);
+        const userSaved = Array.isArray(parsed.savedPresets)
+          ? parsed.savedPresets.filter((p) => p && !legacyIds.has(p.id) && !defaults.savedPresets.some((d) => d.id === p.id))
+          : [];
+        return [...defaults.savedPresets, ...userSaved];
+      })(),
       recentHistory: Array.isArray(parsed.recentHistory) ? parsed.recentHistory : [],
     };
   } catch (_) {
@@ -446,6 +489,7 @@ function refreshTrayMenu() {
         selectedStages: pr.selectedStages || [...ALL_STAGES],
         extraFormats: pr.extraFormats || [],
         fitMode: pr.fitMode || "keep",
+        metaMode: pr.metaMode || settings.metaMode || "camera",
       });
     },
   }));
@@ -678,6 +722,8 @@ function startBatchJob({ inputs, stages, extraFormats }) {
     fitMode: settings.fitMode,
     upscale: settings.upscale,
     srDir: srDir(),
+    metaMode: settings.metaMode || "camera",
+    brandInfo: settings.brandInfo || {},
     onEvent: (ev) => {
       // a cancelled job still flushing stdout must not overwrite the next job's pill
       if (job.cancelled || activeJob !== job) return;
@@ -821,6 +867,7 @@ ipcMain.handle("hh:save-preset", (_e, preset) => {
     selectedStages: preset.selectedStages || settings.selectedStages,
     extraFormats: preset.extraFormats || settings.extraFormats || [],
     fitMode: preset.fitMode || settings.fitMode || "keep",
+    metaMode: preset.metaMode || settings.metaMode || "camera",
   };
   const nextList = [...(settings.savedPresets || []).filter((p) => p.id !== id), entry];
   return saveSettings({ savedPresets: nextList, activePresetId: id });

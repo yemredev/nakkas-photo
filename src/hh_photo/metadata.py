@@ -15,7 +15,7 @@ from typing import Any
 # Configurable organization metadata defaults (override via NAKKAS_* environment variables)
 BRAND_NAME = os.environ.get("NAKKAS_BRAND_NAME", "Nakkas Studio")
 BRAND_HANDLE = os.environ.get("NAKKAS_BRAND_HANDLE", "nakkas")
-SITE_URL = os.environ.get("NAKKAS_SITE_URL", "https://github.com/jigerdev/nakkas-photo")
+SITE_URL = os.environ.get("NAKKAS_SITE_URL", "https://github.com/yemredev/nakkas-photo")
 SITE_DOMAIN = os.environ.get("NAKKAS_SITE_DOMAIN", "nakkas.studio")
 CONTACT_EMAIL = os.environ.get("NAKKAS_CONTACT_EMAIL", "contact@nakkas.studio")
 CONTACT_PHONE = os.environ.get("NAKKAS_CONTACT_PHONE", "+1 555 010 0100")
@@ -25,6 +25,12 @@ ADDRESS_REGION = os.environ.get("NAKKAS_ADDRESS_REGION", "CA")
 ADDRESS_POSTAL = os.environ.get("NAKKAS_ADDRESS_POSTAL", "94105")
 ADDRESS_COUNTRY = os.environ.get("NAKKAS_ADDRESS_COUNTRY", "United States")
 ADDRESS_COUNTRY_CODE = os.environ.get("NAKKAS_ADDRESS_COUNTRY_CODE", "US")
+
+# Metadata replacement mode:
+# - "brand": strip AI/GPS, write brand/contact info (+ camera EXIF if enabled) [legacy CLI default]
+# - "camera": strip AI/GPS, write realistic camera EXIF + date only (no fake name/address/phone)
+# - "strip": strip AI/GPS/EXIF/XMP/IPTC completely, write nothing
+META_MODES = ("brand", "camera", "strip")
 
 # Default Before/After interval pool (in months)
 DEFAULT_MONTHS_CHOICES = (6, 9, 12)
@@ -311,7 +317,7 @@ def _sanitize_argfile_line(arg: str) -> str:
 
 
 def _run_exiftool(args: list[str]) -> subprocess.CompletedProcess[str]:
-    """Run ExifTool passing all flags and file paths via UTF-8 stdin (-@ -) so Windows ANSI argv never mangles Turkish paths."""
+    """Run ExifTool passing all flags and file paths via UTF-8 LF bytes stdin (-@ -) so Windows ANSI/CRLF never mangles Turkish paths."""
     cmd = [*_resolve_exiftool_cmd(), "-@", "-"]
     stdin_lines = [
         "-charset",
@@ -322,21 +328,31 @@ def _run_exiftool(args: list[str]) -> subprocess.CompletedProcess[str]:
         "iptc=utf8",
         *(_sanitize_argfile_line(a) for a in args),
     ]
-    payload = "\n".join(stdin_lines) + "\n"
-    return subprocess.run(
+    payload_bytes = ("\n".join(stdin_lines) + "\n").encode("utf-8")
+    proc = subprocess.run(
         cmd,
-        input=payload,
+        input=payload_bytes,
         check=True,
         capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    return subprocess.CompletedProcess(
+        args=proc.args,
+        returncode=proc.returncode,
+        stdout=proc.stdout.decode("utf-8", errors="replace"),
+        stderr=proc.stderr.decode("utf-8", errors="replace"),
     )
 
 
-def scrub_and_write_metadata(image_path: Path, shot: ShotMetadata) -> None:
-    """Two-pass metadata rewrite: nuke every container segment (preserving sRGB ICC), then write brand + camera EXIF."""
+def scrub_and_write_metadata(
+    image_path: Path,
+    shot: ShotMetadata,
+    meta_mode: str | None = None,
+) -> None:
+    """Two-pass metadata rewrite: nuke every container segment (preserving sRGB ICC), then write chosen replacement metadata."""
+    mode = (meta_mode or os.environ.get("NAKKAS_META_MODE") or "brand").strip().lower()
+    if mode not in META_MODES:
+        mode = "brand"
     ext = image_path.suffix.lower()
     ts = shot.captured_at.timestamp()
 
@@ -348,6 +364,11 @@ def scrub_and_write_metadata(image_path: Path, shot: ShotMetadata) -> None:
     target = image_path.resolve().as_posix()
     # Pass 1: Strip ALL existing metadata segments (EXIF, XMP, IPTC, C2PA/JUMBF, comments, Photoshop IRB), keep clean ICC.
     _run_exiftool(["-all=", "--icc_profile:all", "-overwrite_original", "-q", target])
+
+    if mode == "strip":
+        # User chose pure strip: leave zero AI, GPS, EXIF, XMP, IPTC, or brand metadata behind.
+        os.utime(image_path, (ts, ts))
+        return
 
     year = shot.captured_at.year
     dt_str = shot.captured_at.strftime("%Y:%m:%d %H:%M:%S")
@@ -362,31 +383,6 @@ def scrub_and_write_metadata(image_path: Path, shot: ShotMetadata) -> None:
         "-codedcharacterset=utf8",
         # Explicitly guarantee zero GPS tags
         "-GPS:all=",
-        # Studio Brand, Rights & Contact Info
-        f"-EXIF:Artist={BRAND_NAME}",
-        f"-EXIF:Copyright={copyright_notice}",
-        f"-EXIF:ImageDescription={shot.description}",
-        f"-EXIF:XPAuthor={BRAND_NAME}",
-        f"-EXIF:XPTitle={shot.title}",
-        f"-EXIF:XPComment={BRAND_HANDLE} - {SITE_URL}",
-        f"-XMP-dc:Creator={BRAND_NAME}",
-        f"-XMP-dc:Rights={copyright_notice}",
-        f"-XMP-dc:Title={shot.title}",
-        f"-XMP-dc:Description={shot.description}",
-        "-XMP-xmpRights:Marked=True",
-        f"-XMP-xmpRights:Owner={BRAND_NAME}",
-        f"-XMP-xmpRights:WebStatement={SITE_URL}",
-        f"-XMP-photoshop:Credit={BRAND_NAME}",
-        f"-XMP-photoshop:Source={SITE_URL}",
-        f"-XMP-photoshop:AuthorsPosition={BRAND_HANDLE}",
-        f"-XMP-iptcCore:CreatorWorkURL={SITE_URL}",
-        f"-XMP-iptcCore:CreatorWorkEmail={CONTACT_EMAIL}",
-        f"-XMP-iptcCore:CreatorWorkTelephone={CONTACT_PHONE}",
-        f"-XMP-iptcCore:CreatorAddress={ADDRESS_STREET}",
-        f"-XMP-iptcCore:CreatorCity={ADDRESS_CITY}",
-        f"-XMP-iptcCore:CreatorRegion={ADDRESS_REGION}",
-        f"-XMP-iptcCore:CreatorPostalCode={ADDRESS_POSTAL}",
-        f"-XMP-iptcCore:CreatorCountry={ADDRESS_COUNTRY}",
         # Clean color & orientation flags
         "-EXIF:Orientation#=1",
         "-EXIF:ColorSpace#=1",
@@ -394,6 +390,38 @@ def scrub_and_write_metadata(image_path: Path, shot: ShotMetadata) -> None:
         "-EXIF:XResolution=72",
         "-EXIF:YResolution=72",
     ]
+
+    if mode == "brand":
+        brand_pairs = [
+            ("-EXIF:Artist", BRAND_NAME),
+            ("-EXIF:Copyright", copyright_notice if BRAND_NAME else ""),
+            ("-EXIF:ImageDescription", shot.description if BRAND_NAME else ""),
+            ("-EXIF:XPAuthor", BRAND_NAME),
+            ("-EXIF:XPTitle", shot.title if BRAND_NAME else ""),
+            ("-EXIF:XPComment", f"{BRAND_HANDLE} - {SITE_URL}".strip(" -") if (BRAND_HANDLE or SITE_URL) else ""),
+            ("-XMP-dc:Creator", BRAND_NAME),
+            ("-XMP-dc:Rights", copyright_notice if BRAND_NAME else ""),
+            ("-XMP-dc:Title", shot.title if BRAND_NAME else ""),
+            ("-XMP-dc:Description", shot.description if BRAND_NAME else ""),
+            ("-XMP-xmpRights:Owner", BRAND_NAME),
+            ("-XMP-xmpRights:WebStatement", SITE_URL),
+            ("-XMP-photoshop:Credit", BRAND_NAME),
+            ("-XMP-photoshop:Source", SITE_URL),
+            ("-XMP-photoshop:AuthorsPosition", BRAND_HANDLE),
+            ("-XMP-iptcCore:CreatorWorkURL", SITE_URL),
+            ("-XMP-iptcCore:CreatorWorkEmail", CONTACT_EMAIL),
+            ("-XMP-iptcCore:CreatorWorkTelephone", CONTACT_PHONE),
+            ("-XMP-iptcCore:CreatorAddress", ADDRESS_STREET),
+            ("-XMP-iptcCore:CreatorCity", ADDRESS_CITY),
+            ("-XMP-iptcCore:CreatorRegion", ADDRESS_REGION),
+            ("-XMP-iptcCore:CreatorPostalCode", ADDRESS_POSTAL),
+            ("-XMP-iptcCore:CreatorCountry", ADDRESS_COUNTRY),
+        ]
+        if BRAND_NAME:
+            write_args.append("-XMP-xmpRights:Marked=True")
+        for tag, val in brand_pairs:
+            if val and str(val).strip():
+                write_args.append(f"{tag}={str(val).strip()}")
 
     if shot.camera is not None:
         write_args.extend(
@@ -408,33 +436,35 @@ def scrub_and_write_metadata(image_path: Path, shot: ShotMetadata) -> None:
             ]
         )
 
-    if supports_iptc:
+    if supports_iptc and mode == "brand":
+        iptc_pairs = [
+            ("-IPTC:By-line", BRAND_NAME),
+            ("-IPTC:Credit", BRAND_NAME),
+            ("-IPTC:Source", SITE_URL),
+            ("-IPTC:CopyrightNotice", copyright_notice if BRAND_NAME else ""),
+            ("-IPTC:ObjectName", shot.title[:64] if BRAND_NAME else ""),
+            ("-IPTC:Caption-Abstract", shot.description if BRAND_NAME else ""),
+            ("-IPTC:City", ADDRESS_CITY),
+            ("-IPTC:Province-State", ADDRESS_REGION),
+            ("-IPTC:Country-PrimaryLocationName", ADDRESS_COUNTRY),
+            ("-IPTC:Country-PrimaryLocationCode", ADDRESS_COUNTRY_CODE),
+        ]
+        for tag, val in iptc_pairs:
+            if val and str(val).strip():
+                write_args.append(f"{tag}={str(val).strip()}")
+    if supports_iptc and shot.camera is not None:
         write_args.extend(
             [
-                f"-IPTC:By-line={BRAND_NAME}",
-                f"-IPTC:Credit={BRAND_NAME}",
-                f"-IPTC:Source={SITE_URL}",
-                f"-IPTC:CopyrightNotice={copyright_notice}",
-                f"-IPTC:ObjectName={shot.title[:64]}",
-                f"-IPTC:Caption-Abstract={shot.description}",
-                f"-IPTC:City={ADDRESS_CITY}",
-                f"-IPTC:Province-State={ADDRESS_REGION}",
-                f"-IPTC:Country-PrimaryLocationName={ADDRESS_COUNTRY}",
-                f"-IPTC:Country-PrimaryLocationCode={ADDRESS_COUNTRY_CODE}",
+                f"-IPTC:DateCreated={date_iptc}",
+                f"-IPTC:TimeCreated={time_iptc}",
             ]
         )
-        if shot.camera is not None:
-            write_args.extend(
-                [
-                    f"-IPTC:DateCreated={date_iptc}",
-                    f"-IPTC:TimeCreated={time_iptc}",
-                ]
-            )
 
-    for kw in shot.keywords:
-        if supports_iptc:
-            write_args.append(f"-IPTC:Keywords+={kw}")
-        write_args.append(f"-XMP-dc:Subject+={kw}")
+    if mode == "brand":
+        for kw in shot.keywords:
+            if supports_iptc:
+                write_args.append(f"-IPTC:Keywords+={kw}")
+            write_args.append(f"-XMP-dc:Subject+={kw}")
 
     if shot.camera is not None:
         cam = shot.camera
@@ -543,11 +573,17 @@ def audit_image(image_path: Path) -> dict[str, Any]:
 
     size_bytes = image_path.stat().st_size
 
-    serialized = json.dumps(tags, ensure_ascii=False)
-    if ext in (".bmp", ".ico"):
+    raw_values = "\n".join(str(v) for v in tags.values())
+    active_meta_mode = (os.environ.get("NAKKAS_META_MODE") or "brand").strip().lower()
+    if ext in (".bmp", ".ico") or active_meta_mode != "brand":
         brand_ok = True
     else:
-        brand_ok = (BRAND_NAME in serialized) and (SITE_DOMAIN in serialized)
+        checks = []
+        if BRAND_NAME.strip():
+            checks.append(BRAND_NAME.strip() in raw_values)
+        if SITE_DOMAIN.strip():
+            checks.append(SITE_DOMAIN.strip() in raw_values)
+        brand_ok = all(checks) if checks else True
     cms_edge_ok = True if ext == ".pdf" else (max(width, height) <= CMS_MAX_LONG_EDGE_PX if (width and height) else False)
     cms_mcp_size_ok = size_bytes <= CMS_MAX_MCP_BYTES
     max_admin = 50 * 1024 * 1024 if ext in (".png", ".tiff", ".tif", ".bmp", ".pdf") else CMS_MAX_ADMIN_BYTES

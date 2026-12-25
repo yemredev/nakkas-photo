@@ -4,46 +4,73 @@ const ALL_STAGE_IDS = ["split", "cms_webp", "camera_jpg", "combined_jpg", "audit
 const ALL_EXTRA_FORMATS = ["png", "avif", "tiff", "bmp", "ico", "gif", "pdf"];
 const ALL_9_FORMATS = ["webp", "jpg", "png", "avif", "tiff", "bmp", "ico", "gif", "pdf"];
 
-// Smart Usage Recommendations ("Nerede Kullanacaksın?")
+// Smart 1-Click Packages ("Ne Yapılsın?")
 const USAGE_RECOMMENDATIONS = {
   all_suite: {
-    tip: hhIcon("bulb", "tip-ico") + " <b>Öneri:</b> Web (WebP) + Sosyal Medya (Kamera JPG) + Sunum aynı anda üretilir ve hafızada tutulur.",
+    tip: hhIcon("bulb", "tip-ico") + " <b>Tam Paket:</b> AI/GPS sil + Ayır + WebP + Kamera JPG + ZIP tek tıkla üretilir.",
     stages: ["split", "cms_webp", "camera_jpg", "combined_jpg", "audit_zip"],
     extraFormats: [],
     fitMode: "keep",
+    metaMode: "camera",
+  },
+  ai_webp: {
+    tip: hhIcon("bulb", "tip-ico") + " <b>AI İzi Kaldır → WebP:</b> Tüm AI/GPS izlerini siler, hafif WebP (≤780 KB) üretir.",
+    stages: ["split", "cms_webp", "audit_zip"],
+    extraFormats: [],
+    fitMode: "keep",
+    metaMode: "strip",
+  },
+  ai_camera_jpg: {
+    tip: hhIcon("bulb", "tip-ico") + " <b>AI İzi Kaldır → Kamera JPG:</b> AI/GPS izlerini siler, gerçekçi kamera EXIF'li JPG üretir.",
+    stages: ["split", "camera_jpg", "audit_zip"],
+    extraFormats: [],
+    fitMode: "keep",
+    metaMode: "camera",
+  },
+  clean_only: {
+    tip: hhIcon("bulb", "tip-ico") + " <b>Sadece Temizle:</b> AI/GPS/EXIF tamamen boşaltılır, yerine hiçbir bilgi yazılmaz.",
+    stages: ["combined_jpg"],
+    extraFormats: [],
+    fitMode: "keep",
+    metaMode: "strip",
   },
   web_cms: {
-    tip: hhIcon("bulb", "tip-ico") + " <b>Web & SEO Önerisi:</b> WebP + yeni nesil AVIF seçildi; sayfa açılış hızını 3× artırır (≤780 KB, 0 AI).",
+    tip: hhIcon("bulb", "tip-ico") + " <b>Web & SEO:</b> WebP + AVIF seçildi; sayfa açılış hızını artırır (≤780 KB, 0 AI).",
     stages: ["split", "cms_webp", "audit_zip"],
     extraFormats: ["avif"],
     fitMode: "keep",
+    metaMode: "strip",
   },
   social_ads: {
-    tip: hhIcon("bulb", "tip-ico") + " <b>Sosyal Medya Önerisi:</b> 4:5 dikey (1200×1500) gerçek iPhone/Canon EXIF'li JPG + kayıpsız PNG seçildi.",
+    tip: hhIcon("bulb", "tip-ico") + " <b>Sosyal Medya:</b> 4:5 dikey (1200×1500) kamera EXIF'li JPG + PNG üretilir.",
     stages: ["split", "camera_jpg", "audit_zip"],
     extraFormats: ["png"],
     fitMode: "cover",
+    metaMode: "camera",
   },
   whatsapp_consult: {
-    tip: hhIcon("bulb", "tip-ico") + " <b>Hasta Sunum Önerisi:</b> Hem yan yana birleşik karşılaştırma JPG hem ayrı JPG + temiz PDF üretilir.",
+    tip: hhIcon("bulb", "tip-ico") + " <b>Sunum & Paylaşım:</b> Yan yana karşılaştırma JPG + ayrı JPG + temiz PDF.",
     stages: ["split", "camera_jpg", "combined_jpg", "audit_zip"],
     extraFormats: ["pdf"],
     fitMode: "keep",
+    metaMode: "camera",
   },
   print_archive: {
-    tip: hhIcon("bulb", "tip-ico") + " <b>Baskı & Arşiv Önerisi:</b> Sıfır sıkıştırma kaybı için kayıpsız PNG + TIFF + PDF birlikte seçildi.",
+    tip: hhIcon("bulb", "tip-ico") + " <b>Baskı & Arşiv:</b> Sıfır kayıp için PNG + TIFF + PDF birlikte üretilir.",
     stages: ["split", "audit_zip"],
     extraFormats: ["png", "tiff", "pdf"],
     fitMode: "keep",
+    metaMode: "strip",
   },
   all_formats_9: {
-    tip: hhIcon("bulb", "tip-ico") + " <b>Evrensel Paket:</b> WEBP, JPG, PNG, AVIF, TIFF, BMP, ICO, GIF ve PDF — 9 formatın tamamı üretilir!",
+    tip: hhIcon("bulb", "tip-ico") + " <b>Tüm 9 Format:</b> WEBP, JPG, PNG, AVIF, TIFF, BMP, ICO, GIF ve PDF birlikte üretilir.",
     stages: ["split", "cms_webp", "camera_jpg", "combined_jpg", "audit_zip"],
     extraFormats: [...ALL_EXTRA_FORMATS],
     fitMode: "keep",
+    metaMode: "camera",
   },
   custom: {
-    tip: hhIcon("bulb", "tip-ico") + " <b>Özel Hafıza:</b> Seçtiğin formatlar ve halkalar otomatik olarak hafızada saklanır.",
+    tip: hhIcon("bulb", "tip-ico") + " <b>Özel Seçim:</b> Seçtiğin format ve bilgi ayarları hafızada saklanır.",
   },
 };
 
@@ -144,6 +171,8 @@ let state = {
   extraFormats: [],
   fitMode: "keep",
   upscale: "off",
+  metaMode: "camera",
+  brandInfo: { name: "", domain: "", url: "", email: "", phone: "", city: "" },
   autoStart: false,
   outputRoot: "",
   savedPresets: [],
@@ -168,6 +197,15 @@ const outputRootLabel = document.getElementById("outputRootLabel");
 const formatsGrid = document.getElementById("formatsGrid");
 const purposeSelect = document.getElementById("purposeSelect");
 const summaryChip = document.getElementById("summaryChip");
+const summaryMainLine = document.getElementById("summaryMainLine");
+const summaryMetaLine = document.getElementById("summaryMetaLine");
+const metaSegBtns = document.querySelectorAll("#metaSeg [data-meta]");
+const brandFieldsBox = document.getElementById("brandFieldsBox");
+const brandNameInput = document.getElementById("brandNameInput");
+const brandDomainInput = document.getElementById("brandDomainInput");
+const brandCityInput = document.getElementById("brandCityInput");
+const brandEmailInput = document.getElementById("brandEmailInput");
+const brandPhoneInput = document.getElementById("brandPhoneInput");
 const advToggleBtn = document.getElementById("advToggleBtn");
 const advDrawer = document.getElementById("advDrawer");
 const savePresetBox = document.getElementById("savePresetBox");
@@ -682,20 +720,30 @@ function buildActiveSummaryLine() {
 }
 
 const BUILTIN_PURPOSE_OPTIONS = [
-  ["all_suite", "★ Tam Paket (WebP + Kamera JPG)"],
-  ["web_cms", "🌐 Web & SEO (WebP + AVIF)"],
+  ["all_suite", "★ Hepsini Yap (Tam Paket)"],
+  ["ai_webp", "⚡ AI İzi Kaldır → WebP"],
+  ["ai_camera_jpg", "📸 AI İzi Kaldır → Kamera JPG"],
+  ["clean_only", "🛡️ Sadece Temizle (Bilgi Yazma)"],
   ["social_ads", "📱 Sosyal Medya (4:5 JPG + PNG)"],
+  ["web_cms", "🌐 Web & SEO (WebP + AVIF)"],
   ["whatsapp_consult", "💬 Sunum & Paylaşım (JPG + PDF)"],
   ["print_archive", "🖨️ Baskı & Arşiv (PNG + TIFF)"],
-  ["all_formats_9", "🧩 Tüm 9 Formata Dönüştür"],
+  ["all_formats_9", "🧩 Tüm 9 Format"],
   ["custom", "⚙️ Özel Seçim"],
 ];
 
 const BUILTIN_PRESET_IDS = new Set([
   "preset_all_suite",
+  "preset_ai_webp",
+  "preset_ai_camera_jpg",
+  "preset_clean_only",
   "preset_web_cms",
   "preset_social_ads",
   "preset_print_archive",
+  "preset-tam-paket",
+  "preset-web-seo",
+  "preset-instagram",
+  "preset-baski-arsiv",
 ]);
 
 function renderPurposeDropdown() {
@@ -762,9 +810,33 @@ function renderCenterAndInspector() {
 
   renderPurposeDropdown();
   const fitText = state.fitMode === "cover" ? "4:5" : "Orijinal";
-  if (summaryChip) {
+  const metaMode = state.metaMode === "strip" || state.metaMode === "brand" ? state.metaMode : "camera";
+  const brandName = (state.brandInfo && state.brandInfo.name) || "";
+  const metaSummary =
+    metaMode === "strip"
+      ? "Yerine: Boş (Hiçbir bilgi yazılmaz)"
+      : metaMode === "brand"
+        ? `Yerine: ${brandName ? brandName : "Özel Marka"} + Kamera`
+        : "Yerine: Gerçekçi Kamera (iPhone / Canon)";
+  if (summaryMainLine) {
     const upText = state.upscale === "2x" || state.upscale === "4x" ? ` · ${state.upscale}` : "";
-    summaryChip.textContent = `${buildActiveSummaryLine().replace(" · 0 AI · 0 GPS", "")}${upText} · ${fitText} · 0 AI/GPS`;
+    summaryMainLine.textContent = `${buildActiveSummaryLine().replace(" · 0 AI · 0 GPS", "")}${upText} · ${fitText} · 0 AI/GPS`;
+  }
+  if (summaryMetaLine) summaryMetaLine.textContent = metaSummary;
+
+  for (const b of metaSegBtns) {
+    const on = b.dataset.meta === metaMode;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", String(on));
+  }
+  if (brandFieldsBox) {
+    brandFieldsBox.classList.toggle("hidden", metaMode !== "brand");
+    const bi = state.brandInfo || {};
+    if (document.activeElement !== brandNameInput) brandNameInput.value = bi.name || "";
+    if (document.activeElement !== brandDomainInput) brandDomainInput.value = bi.domain || "";
+    if (document.activeElement !== brandCityInput) brandCityInput.value = bi.city || "";
+    if (document.activeElement !== brandEmailInput) brandEmailInput.value = bi.email || "";
+    if (document.activeElement !== brandPhoneInput) brandPhoneInput.value = bi.phone || "";
   }
 
   if (!state.recordingHotkey) {
@@ -836,12 +908,14 @@ purposeSelect.addEventListener("change", async () => {
       state.selectedStages = chosen.selectedStages || [...ALL_STAGE_IDS];
       state.extraFormats = chosen.extraFormats || [];
       state.fitMode = chosen.fitMode || "keep";
+      if (chosen.metaMode) state.metaMode = chosen.metaMode;
       await window.hhStudio.saveSettings({
         activePresetId: state.activePresetId,
         usagePurpose: "custom",
         selectedStages: state.selectedStages,
         extraFormats: state.extraFormats,
         fitMode: state.fitMode,
+        metaMode: state.metaMode,
       });
     }
     renderAll();
@@ -855,12 +929,14 @@ purposeSelect.addEventListener("change", async () => {
     state.selectedStages = [...rec.stages];
     state.extraFormats = [...rec.extraFormats];
     state.fitMode = rec.fitMode;
+    if (rec.metaMode) state.metaMode = rec.metaMode;
     await window.hhStudio.saveSettings({
       activePresetId: "",
       usagePurpose: state.usagePurpose,
       selectedStages: state.selectedStages,
       extraFormats: state.extraFormats,
       fitMode: state.fitMode,
+      metaMode: state.metaMode,
     });
   } else {
     state.usagePurpose = "custom";
@@ -901,6 +977,7 @@ document.getElementById("confirmSavePresetBtn").addEventListener("click", async 
     selectedStages: state.selectedStages,
     extraFormats: state.extraFormats,
     fitMode: state.fitMode,
+    metaMode: state.metaMode,
   });
   presetNameInput.value = "";
   savePresetBox.classList.add("hidden");
@@ -948,6 +1025,35 @@ for (const b of srSegBtns) {
     await window.hhStudio.saveSettings({ upscale: state.upscale });
     renderAll();
   });
+}
+
+for (const b of metaSegBtns) {
+  b.addEventListener("click", async () => {
+    state.metaMode = b.dataset.meta;
+    await window.hhStudio.saveSettings({ metaMode: state.metaMode });
+    renderAll();
+  });
+}
+
+function saveBrandInputs() {
+  const domain = (brandDomainInput.value || "").trim();
+  const brandInfo = {
+    name: (brandNameInput.value || "").trim(),
+    domain,
+    url: domain ? (domain.startsWith("http") ? domain : `https://${domain}`) : "",
+    city: (brandCityInput.value || "").trim(),
+    email: (brandEmailInput.value || "").trim(),
+    phone: (brandPhoneInput.value || "").trim(),
+  };
+  state.brandInfo = brandInfo;
+  window.hhStudio.saveSettings({ brandInfo });
+  if (summaryMetaLine) {
+    summaryMetaLine.textContent = `Yerine: ${brandInfo.name || "Özel Marka"} + Kamera`;
+  }
+}
+
+for (const inp of [brandNameInput, brandDomainInput, brandCityInput, brandEmailInput, brandPhoneInput]) {
+  if (inp) inp.addEventListener("input", saveBrandInputs);
 }
 
 function renderSrState(sr) {
@@ -1145,7 +1251,7 @@ function renderUpdateBanner(upd) {
   } else if (upd.status === "up-to-date") {
     updateBannerEl.classList.add("is-info");
     updateBannerEl.classList.remove("hidden");
-    updateTextEl.textContent = `✓ Sürüm güncel (v${upd.currentVersion || "1.1.0"})`;
+    updateTextEl.textContent = `✓ Sürüm güncel (v${upd.currentVersion || "1.1.1"})`;
     installUpdateBtnEl.classList.add("hidden");
     updateProgressWrapEl.classList.add("hidden");
     autoHideUpToDateTimer = setTimeout(() => updateBannerEl.classList.add("hidden"), 3500);

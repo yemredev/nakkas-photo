@@ -144,11 +144,13 @@ function renderStep1() {
       state.selectedStages = [...p.stages];
       state.extraFormats = [...p.extraFormats];
       state.fitMode = p.fitMode;
+      state.metaMode = p.id === "web_cms" || p.id === "print_archive" ? "strip" : "camera";
       await window.hhStudio.saveSettings({
         usagePurpose: state.usagePurpose,
         selectedStages: state.selectedStages,
         extraFormats: state.extraFormats,
         fitMode: state.fitMode,
+        metaMode: state.metaMode,
       });
       renderAll();
     });

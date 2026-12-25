@@ -73,7 +73,7 @@ function resolveRuntime(app) {
 /**
  * Spawn hh_photo.cli with real-time HH_EVENT JSON streaming and all-format support.
  */
-function runPhotoJob({ app, inputs, stages, extraFormats, outputRoot, fitMode, upscale, srDir, onEvent }) {
+function runPhotoJob({ app, inputs, stages, extraFormats, outputRoot, fitMode, upscale, srDir, metaMode, brandInfo, onEvent }) {
   const rt = resolveRuntime(app);
   const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const firstBase =
@@ -134,12 +134,34 @@ function runPhotoJob({ app, inputs, stages, extraFormats, outputRoot, fitMode, u
     PYTHONUTF8: "1",
     PYTHONIOENCODING: "utf-8",
     HH_EXIFTOOL_BIN: rt.exiftoolBin,
+    NAKKAS_META_MODE: metaMode === "strip" || metaMode === "brand" ? metaMode : "camera",
   };
+  if (env.NAKKAS_META_MODE === "brand") {
+    const bi = brandInfo && typeof brandInfo === "object" ? brandInfo : {};
+    // Always pass every key (even empty string) so metadata.py never falls back to fake defaults.
+    env.NAKKAS_BRAND_NAME = String(bi.name || "");
+    env.NAKKAS_BRAND_HANDLE = String(bi.name || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+    env.NAKKAS_SITE_URL = String(bi.url || "");
+    env.NAKKAS_SITE_DOMAIN = String(bi.domain || "");
+    env.NAKKAS_CONTACT_EMAIL = String(bi.email || "");
+    env.NAKKAS_CONTACT_PHONE = String(bi.phone || "");
+    env.NAKKAS_ADDRESS_STREET = String(bi.street || "");
+    env.NAKKAS_ADDRESS_CITY = String(bi.city || "");
+    env.NAKKAS_ADDRESS_REGION = String(bi.region || "");
+    env.NAKKAS_ADDRESS_POSTAL = String(bi.postal || "");
+    env.NAKKAS_ADDRESS_COUNTRY = String(bi.country || "");
+    env.NAKKAS_ADDRESS_COUNTRY_CODE = String(bi.countryCode || "");
+  }
   if (rt.pythonPath) {
     env.PYTHONPATH = rt.pythonPath;
+  } else {
+    // Prevent a user's system Python env vars from breaking the embedded Windows runtime
+    delete env.PYTHONPATH;
+    delete env.PYTHONHOME;
   }
+  const pathKey = Object.keys(env).find((k) => k.toLowerCase() === "path") || "PATH";
   if (process.platform === "win32" && path.isAbsolute(rt.exiftoolBin)) {
-    env.PATH = `${path.dirname(rt.exiftoolBin)};${env.PATH || ""}`;
+    env[pathKey] = `${path.dirname(rt.exiftoolBin)};${env[pathKey] || ""}`;
   } else if (process.platform !== "win32") {
     const extraDirs = [
       path.isAbsolute(rt.exiftoolBin) ? path.dirname(rt.exiftoolBin) : "",
@@ -148,7 +170,7 @@ function runPhotoJob({ app, inputs, stages, extraFormats, outputRoot, fitMode, u
       "/usr/bin",
       "/bin",
     ].filter(Boolean);
-    env.PATH = `${extraDirs.join(":")}:${env.PATH || ""}`;
+    env[pathKey] = `${extraDirs.join(":")}:${env[pathKey] || ""}`;
   }
 
   const child = spawn(rt.pythonCmd, cliArgs, {

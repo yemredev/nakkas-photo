@@ -8,7 +8,7 @@ const https = require("node:https");
 const os = require("node:os");
 const path = require("node:path");
 
-const DEFAULT_RELEASE_API = "https://api.github.com/repos/jigerdev/nakkas-photo/releases/latest";
+const DEFAULT_RELEASE_API = "https://api.github.com/repos/yemredev/nakkas-photo/releases/latest";
 const ALLOWED_HOSTS = new Set([
   "api.github.com",
   "github.com",
@@ -257,6 +257,7 @@ function applyDownloadedUpdate(filePath, { app, shell }) {
     if (portableTarget && fs.existsSync(portableTarget)) {
       const script = [
         "@echo off",
+        "chcp 65001 > nul",
         "ping 127.0.0.1 -n 3 > nul",
         `move /Y "${filePath}" "${portableTarget}"`,
         `start "" "${portableTarget}"`,
@@ -266,6 +267,7 @@ function applyDownloadedUpdate(filePath, { app, shell }) {
       const appExe = process.execPath;
       const script = [
         "@echo off",
+        "chcp 65001 > nul",
         "ping 127.0.0.1 -n 2 > nul",
         `"${filePath}" /S`,
         `if exist "${appExe}" start "" "${appExe}"`,

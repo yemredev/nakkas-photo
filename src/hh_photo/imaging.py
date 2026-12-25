@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import io
+import os
 from pathlib import Path
 import random
 
@@ -225,15 +226,20 @@ def _encode_within_budget(img: Image.Image, fmt: str, max_bytes: int, rng: rando
         return buf.getvalue(), 100
     if fmt == "pdf":
         buf = io.BytesIO()
-        img.save(
-            buf,
-            format="PDF",
-            resolution=150.0,
-            title="Nakkas Studio Clinical Visual",
-            author="Nakkas Studio",
-            creator="Nakkas Studio (nakkas.studio)",
-            producer="https://github.com/jigerdev/nakkas",
-        )
+        mode = (os.environ.get("NAKKAS_META_MODE") or "brand").strip().lower()
+        pdf_kwargs: dict[str, object] = {"format": "PDF", "resolution": 150.0}
+        if mode == "brand":
+            b_name = os.environ.get("NAKKAS_BRAND_NAME", "").strip()
+            b_domain = os.environ.get("NAKKAS_SITE_DOMAIN", "").strip()
+            b_url = os.environ.get("NAKKAS_SITE_URL", "").strip()
+            if b_name:
+                pdf_kwargs["title"] = b_name
+                pdf_kwargs["author"] = b_name
+            if b_name or b_domain:
+                pdf_kwargs["creator"] = f"{b_name} ({b_domain})".strip() if b_domain else b_name
+            if b_url:
+                pdf_kwargs["producer"] = b_url
+        img.save(buf, **pdf_kwargs)
         return buf.getvalue(), 100
 
     if fmt == "avif":
@@ -266,6 +272,10 @@ def _encode_within_budget(img: Image.Image, fmt: str, max_bytes: int, rng: rando
         else:
             # subsampling=2 (4:2:0) at <=86 or 0 (4:4:4) at >=89 mimics real camera JPEG encoders while hitting size budget.
             subsampling = 0 if q >= 90 else 2
+            # High-grain images can overflow Pillow's default 64 KB optimize buffer ("broken data stream").
+            needed_block = img.width * img.height * 3
+            if ImageFile.MAXBLOCK < needed_block:
+                ImageFile.MAXBLOCK = needed_block
             img.save(
                 buf,
                 format="JPEG",

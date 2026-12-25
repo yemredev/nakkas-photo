@@ -854,7 +854,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
                      "label": img_path.name, "ai_removed": ai_total, "output_images": total - dirty},
                 )
                 continue
-            status = "CLEAN" if (res["clean_of_ai"] and res["gps_free"] and res["brand_verified"]) else "FLAGGED"
+            status = "CLEAN" if (res["clean_of_ai"] and res["gps_free"]) else "FLAGGED"
             if status != "CLEAN":
                 dirty += 1
             ai_total += len(res["ai_traces"])
